@@ -1,0 +1,28 @@
+{
+ "lot": "UFPR04",
+ "about": "Bays the UFPR04 camera can see but PKLot does not label. Corners marked by hand on the frame named in marked_on. Step 1 adds them to the spot map and works out where they sit after each camera move. There are no labels for them, so they are shown on the dashboard but not counted in any accuracy figure.",
+ "marked_on": "Sunny/2012-12-08/2012-12-08_14_20_10.jpg",
+ "spots": [
+  {"name": "R01", "where": "right side, under the trees", "polygon": [[1148, 200], [1210, 190], [1212, 222], [1150, 232]]},
+  {"name": "R02", "where": "right side, under the trees", "polygon": [[1158, 244], [1232, 232], [1234, 266], [1160, 278]]},
+  {"name": "R03", "where": "right side, under the trees", "polygon": [[1155, 284], [1230, 268], [1234, 308], [1159, 326]]},
+  {"name": "R04", "where": "right side, under the trees", "polygon": [[1150, 338], [1255, 312], [1260, 366], [1155, 394]]},
+  {"name": "R05", "where": "right side, under the trees", "polygon": [[1155, 402], [1262, 372], [1266, 420], [1160, 448]]},
+  {"name": "R06", "where": "right side, under the trees", "polygon": [[1150, 590], [1265, 560], [1272, 640], [1157, 668]]},
+  {"name": "R07", "where": "right side, bottom corner", "polygon": [[1150, 682], [1279, 650], [1279, 719], [1155, 719]]},
+
+  {"name": "L01", "where": "left side, behind the small tree", "polygon": [[121, 345], [172, 337], [178, 408], [127, 416]]},
+  {"name": "L02", "where": "left side, behind the small tree", "polygon": [[24, 404], [86, 396], [93, 480], [31, 488]]},
+  {"name": "L03", "where": "left side", "polygon": [[142, 418], [196, 411], [203, 487], [149, 494]]},
+  {"name": "L04", "where": "left side", "polygon": [[44, 490], [110, 482], [116, 566], [50, 574]]},
+  {"name": "L05", "where": "below S22, mostly under the big tree", "polygon": [[226, 360], [276, 352], [281, 394], [231, 400]]},
+  {"name": "L06", "where": "between S23 and S16", "polygon": [[300, 312], [356, 298], [364, 334], [308, 348]]},
+  {"name": "L07", "where": "under the big tree", "polygon": [[310, 488], [385, 481], [392, 555], [316, 562]]},
+  {"name": "L08", "where": "bottom left, below the big tree", "polygon": [[190, 605], [305, 578], [335, 660], [215, 695]]},
+  {"name": "L09", "where": "under the second tree, above S10", "polygon": [[533, 520], [590, 515], [594, 560], [537, 565]]},
+
+  {"name": "C01", "where": "end of the S11 row", "polygon": [[752, 334], [770, 366], [679, 397], [660, 362]]},
+  {"name": "T01", "where": "next bay after S28", "polygon": [[566, 71], [592, 102], [563, 121], [529, 83]]},
+  {"name": "T02", "where": "next bay after S21", "polygon": [[632, 76], [667, 108], [633, 127], [595, 97]]}
+ ]
+}

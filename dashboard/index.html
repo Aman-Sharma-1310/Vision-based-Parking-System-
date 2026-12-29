@@ -1,0 +1,350 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Parking occupancy</title>
+<link rel="icon" href="data:,">
+<style>
+  /* Colours borrowed from a car park: concrete, asphalt, painted bay lines,
+     and the green / red lamps that hang over bays in guided car parks. */
+  :root {
+    --concrete: #e4e6e3;
+    --slab: #fafaf8;
+    --asphalt: #23282d;
+    --asphalt-soft: #333a41;
+    --paint: #f1efe6;
+    --hazard: #f2c200;
+    --free: #12805c;
+    --free-lamp: #4fd6a4;
+    --occupied: #d4502a;
+    --ink: #1b1f23;
+    --muted: #5d666f;
+    --line: #c9cdc9;
+    --sign: Bahnschrift, "DIN Alternate", "DIN Condensed", "Roboto Condensed", "Arial Narrow", system-ui, sans-serif;
+    --text: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--concrete); color: var(--ink); font: 16px/1.5 var(--text); }
+  h1, h2, p, ol { margin: 0; padding: 0; }
+  ol { list-style: none; }
+  button, select, input { font: inherit; color: inherit; }
+  :focus-visible { outline: 3px solid var(--hazard); outline-offset: 2px; }
+
+  .page { max-width: 1320px; margin: 0 auto; padding: 24px clamp(16px, 3vw, 40px) 48px; }
+
+  /* ---- top: what this is, and the replay clock ---- */
+  .top { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px 32px; }
+  .top h1 { font: 600 22px/1.2 var(--sign); letter-spacing: 0.01em; }
+  .top p { color: var(--muted); font-size: 14px; }
+  .clock { text-align: right; font-variant-numeric: tabular-nums; }
+  .clock b { display: block; font: 600 30px/1 var(--sign); }
+  .clock span { color: var(--muted); font-size: 14px; }
+
+  /* ---- the tally: the one number people come for ---- */
+  .tally { margin: 28px 0 22px; }
+  .count { font: 600 clamp(40px, 6.2vw, 76px)/1 var(--sign); letter-spacing: -0.01em; font-variant-numeric: tabular-nums; }
+  .count .dim { color: var(--muted); font-weight: 400; }
+  .meter { display: flex; height: 14px; margin-top: 16px; background: var(--slab); border: 1px solid var(--line); }
+  .meter i { display: block; height: 100%; transition: width 0.4s ease; }
+  .meter .m-occupied { background: var(--occupied); }
+  .meter .m-free { background: var(--free); }
+  .meter-key { display: flex; justify-content: space-between; margin-top: 6px; font-size: 14px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .agree { margin-top: 10px; font-size: 15px; color: var(--muted); max-width: 72ch; }
+  .agree b { color: var(--ink); font-weight: 600; }
+
+  /* ---- camera view and spot map side by side ---- */
+  .work { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(300px, 1fr); gap: 26px 20px; align-items: start; }
+  .col { display: grid; gap: 26px; min-width: 0; }
+  @media (max-width: 920px) { .work { grid-template-columns: 1fr; } }
+  h2 { font: 600 16px/1.3 var(--sign); letter-spacing: 0.01em; margin-bottom: 10px; }
+
+  .stage { position: relative; background: var(--asphalt); line-height: 0; }
+  .stage img { width: 100%; height: auto; display: block; }
+  .stage svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .stage .waiting { color: var(--paint); line-height: 1.5; padding: 80px 24px; text-align: center; }
+  svg polygon { stroke-width: 3; fill-opacity: 0.10; vector-effect: non-scaling-stroke; }
+  svg polygon.free { fill: var(--free-lamp); stroke: var(--free-lamp); }
+  svg polygon.occupied { fill: var(--occupied); stroke: var(--occupied); fill-opacity: 0.20; }
+  svg polygon.mismatch { stroke: var(--hazard); stroke-width: 5; stroke-dasharray: 7 5; }
+  svg text { font: 600 15px var(--sign); fill: #fff; paint-order: stroke; stroke: rgba(0,0,0,0.75); stroke-width: 3px; text-anchor: middle; dominant-baseline: central; pointer-events: none; }
+  .legend { display: flex; flex-wrap: wrap; gap: 6px 20px; margin-top: 10px; font-size: 14px; color: var(--muted); }
+  .legend span { display: inline-flex; align-items: center; gap: 7px; }
+  .legend i { width: 14px; height: 14px; display: inline-block; }
+  .legend .l-free { border: 2px solid var(--free); }
+  .legend .l-occupied { background: var(--occupied); }
+  .legend .l-mismatch { border: 2px dashed #a78600; }
+
+  /* ---- spot map: bays painted on asphalt ---- */
+  .lot { background: var(--asphalt); padding: 18px 18px 6px; }
+  .bays { display: grid; grid-template-columns: repeat(auto-fill, minmax(54px, 1fr)); row-gap: 14px; }
+  .bay { position: relative; aspect-ratio: 5 / 6; margin-left: -2px; display: grid; place-items: center;
+         border: 2px solid var(--paint); border-bottom: 0;       /* a bay is open on the lane side */
+         font: 600 15px/1 var(--sign); color: var(--paint); }
+  .bay::before { content: ""; position: absolute; inset: 7px 6px 4px; border-radius: 9px 9px 5px 5px;
+                 background: var(--occupied); opacity: 0; transform: translateY(8px); transition: opacity 0.35s, transform 0.35s; }
+  .bay.occupied::before { opacity: 1; transform: none; }           /* the block is "the car" */
+  .bay span { position: relative; }
+  .bay small { position: absolute; left: 0; right: 0; bottom: 5px; text-align: center; font: 400 11px/1 var(--text); color: var(--free-lamp); }
+  .bay.occupied small { color: #fff; }
+  .bay.mismatch { box-shadow: 0 0 0 3px var(--hazard); z-index: 1; }
+  .bay.changed span { animation: flash 1.4s ease-out; }
+  @keyframes flash { 0%, 40% { background: var(--hazard); color: var(--ink); box-shadow: 0 0 0 4px var(--hazard); } 100% { background: transparent; box-shadow: 0 0 0 4px transparent; } }
+  @media (prefers-reduced-motion: reduce) {
+    .bay.changed span { animation: none; }
+    .bay::before, .meter i { transition: none; }
+  }
+  .lane { margin-top: 14px; border-top: 2px dashed var(--asphalt-soft); color: #8d969e; font-size: 13px; padding: 8px 0 10px; }
+
+  /* ---- controls and the change log ---- */
+  .log li { display: grid; grid-template-columns: 5.5em 1fr; gap: 12px; padding: 7px 0; border-bottom: 1px solid var(--line); font-size: 15px; font-variant-numeric: tabular-nums; }
+  .log time { color: var(--muted); }
+  .log .none { display: block; color: var(--muted); border: 0; }
+  .log b { font: 600 15px var(--sign); }
+  .controls { display: grid; gap: 14px; background: var(--slab); border: 1px solid var(--line); padding: 16px 18px; font-size: 15px; }
+  .controls .row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; }
+  .controls button { background: var(--ink); color: #fff; border: 0; padding: 9px 18px; font-weight: 600; cursor: pointer; min-width: 7.5em; }
+  .controls button:hover { background: #000; }
+  .controls select { padding: 8px 10px; border: 1px solid var(--line); background: #fff; }
+  .controls label { display: inline-flex; align-items: center; gap: 8px; }
+  .controls input[type=checkbox] { width: 18px; height: 18px; accent-color: var(--ink); }
+  .controls p { color: var(--muted); font-size: 14px; }
+
+  .alert { display: none; background: var(--hazard); color: var(--ink); padding: 10px 16px; margin-bottom: 18px; font-weight: 600; }
+  .alert.on { display: block; }
+</style>
+</head>
+<body>
+<div class="page">
+  <div class="alert" id="alert" role="alert">Lost contact with the server. Check that step4_run_dashboard.py is still running.</div>
+
+  <header class="top">
+    <div>
+      <h1>Parking occupancy</h1>
+      <p id="subtitle">Connecting to the server</p>
+    </div>
+    <div class="clock" aria-label="Time the current frame was taken">
+      <b id="clock-time">--:--</b>
+      <span id="clock-date">&nbsp;</span>
+    </div>
+  </header>
+
+  <section class="tally" aria-live="polite">
+    <p class="count"><span id="free">0</span> <span class="dim">of</span> <span id="total">0</span> <span class="dim">spots free</span></p>
+    <div class="meter" role="img" id="meter" aria-label="Share of spots occupied and free">
+      <i class="m-occupied" id="m-occupied" style="width:0"></i><i class="m-free" id="m-free" style="width:0"></i>
+    </div>
+    <div class="meter-key"><span id="k-occupied">0 occupied</span><span id="k-free">0 free</span></div>
+    <p class="agree" id="agree" hidden></p>
+  </section>
+
+  <div class="work">
+    <div class="col">
+      <section>
+        <h2>Camera view</h2>
+        <div class="stage" id="stage">
+          <p class="waiting" id="waiting">Waiting for the first frame</p>
+          <img id="frame" alt="Current camera frame with each parking spot outlined" hidden>
+          <svg id="overlay" aria-hidden="true"></svg>
+        </div>
+        <div class="legend">
+          <span><i class="l-free"></i>Free</span>
+          <span><i class="l-occupied"></i>Occupied</span>
+          <span id="legend-mismatch" hidden><i class="l-mismatch"></i>Differs from the dataset's label</span>
+        </div>
+      </section>
+
+      <section>
+        <h2>Recent changes</h2>
+        <ol class="log" id="log"><li class="none">No spot has changed yet.</li></ol>
+      </section>
+    </div>
+
+    <div class="col">
+      <section>
+        <h2>Spots</h2>
+        <div class="lot">
+          <ol class="bays" id="bays"></ol>
+          <p class="lane">A filled bay has a vehicle in it. Hover over a bay to see since when.</p>
+        </div>
+      </section>
+
+      <section class="controls" aria-label="Replay controls">
+        <div class="row">
+          <button type="button" id="pause">Pause</button>
+          <label>Speed
+            <select id="speed">
+              <option value="3">Slow, a frame every 3 s</option>
+              <option value="1.5">Normal, every 1.5 s</option>
+              <option value="0.5">Fast, every 0.5 s</option>
+            </select>
+          </label>
+        </div>
+        <label><input type="checkbox" id="show-mismatch"> Mark spots that differ from the dataset's label</label>
+        <p id="progress">&nbsp;</p>
+      </section>
+    </div>
+  </div>
+</div>
+
+<script>
+// The page does two things:
+//   1. at the start, and again if the camera was moved: ask the server for the
+//      spot outlines and draw them and the bays;
+//   2. every 0.8 seconds: ask for the current state and recolour everything.
+
+const $ = (id) => document.getElementById(id);
+const SVG = "http://www.w3.org/2000/svg";
+let spots = [];            // from /api/spots
+let shownPosition = -1;    // which camera position the outlines on screen belong to
+let previous = {};         // spot id -> occupied, from the last refresh
+let shownFrame = -1;
+let failures = 0;
+
+async function loadSpots(position) {
+  const map = await (await fetch("/api/spots?position=" + position)).json();
+  spots = map.spots;
+  shownPosition = position;
+  const [width, height] = map.image_size;
+  const overlay = $("overlay");
+  overlay.setAttribute("viewBox", `0 0 ${width} ${height}`);
+  overlay.setAttribute("preserveAspectRatio", "none");
+  overlay.replaceChildren();      // clear the outlines of the previous camera position
+  $("bays").replaceChildren();
+
+  for (const spot of spots) {
+    // Outline on the camera view.
+    const polygon = document.createElementNS(SVG, "polygon");
+    polygon.setAttribute("points", spot.polygon.map((p) => p.join(",")).join(" "));
+    polygon.id = "poly-" + spot.id;
+    overlay.appendChild(polygon);
+
+    // Name in the middle of the outline (only if there is room to read it).
+    if (spots.length <= 60) {
+      const cx = spot.polygon.reduce((sum, p) => sum + p[0], 0) / spot.polygon.length;
+      const cy = spot.polygon.reduce((sum, p) => sum + p[1], 0) / spot.polygon.length;
+      const text = document.createElementNS(SVG, "text");
+      text.setAttribute("x", cx);
+      text.setAttribute("y", cy);
+      text.textContent = spot.name;
+      overlay.appendChild(text);
+    }
+
+    // Bay in the spot map.
+    const bay = document.createElement("li");
+    bay.className = "bay";
+    bay.id = "bay-" + spot.id;
+    bay.innerHTML = `<span>${spot.name}</span><small></small>`;
+    $("bays").appendChild(bay);
+  }
+}
+
+function clock(iso) { return iso.slice(11, 16); }
+
+function longDate(iso) {
+  const date = new Date(iso);
+  return date.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", year: "numeric" });
+}
+
+function render(state) {
+  if (!state.ready) return;
+
+  // Header and clock.
+  const replaying = state.source === "live detector" ? "detector running on each frame" : "using saved detections";
+  $("subtitle").textContent = `Camera ${state.lot}, replaying recorded frames, ${replaying}`;
+  $("clock-time").textContent = clock(state.time);
+  $("clock-date").textContent = `${longDate(state.time)}, ${state.weather.toLowerCase()}`;
+
+  // Tally.
+  const { free, occupied, total } = state.counts;
+  $("free").textContent = free;
+  $("total").textContent = total;
+  $("m-occupied").style.width = (100 * occupied / total) + "%";
+  $("m-free").style.width = (100 * free / total) + "%";
+  $("k-occupied").textContent = `${occupied} occupied`;
+  $("k-free").textContent = `${free} free`;
+  $("meter").setAttribute("aria-label", `${occupied} of ${total} spots occupied, ${free} free`);
+
+  // Agreement with the dataset's labels (only exists while replaying a labelled dataset).
+  const { checks, matches } = state.agreement;
+  const hasLabels = checks > 0;
+  $("agree").hidden = !hasLabels;
+  $("legend-mismatch").hidden = !hasLabels || !$("show-mismatch").checked;
+  if (hasLabels) {
+    $("agree").innerHTML = `Since this replay started, the system has matched the dataset's hand-made labels on ` +
+      `<b>${(100 * matches / checks).toFixed(1)}%</b> of ${checks.toLocaleString()} spot checks.`;
+  }
+
+  // Camera frame.
+  if (state.frame_index !== shownFrame) {
+    shownFrame = state.frame_index;
+    const image = $("frame");
+    image.src = `/api/frame/${state.frame_index}.jpg`;
+    image.hidden = false;
+    $("waiting").hidden = true;
+  }
+
+  // Every spot: outline on the camera view, and bay in the spot map.
+  const marking = $("show-mismatch").checked;
+  for (const spot of spots) {
+    const info = state.spots[spot.id];
+    if (!info) continue;
+    const wrong = marking && info.label !== null && info.label !== info.occupied;
+    const kind = info.occupied ? "occupied" : "free";
+
+    $("poly-" + spot.id).setAttribute("class", kind + (wrong ? " mismatch" : ""));
+
+    const bay = $("bay-" + spot.id);
+    const changed = spot.id in previous && previous[spot.id] !== info.occupied;
+    bay.className = "bay " + kind + (wrong ? " mismatch" : "") + (changed ? " changed" : "");
+    bay.querySelector("small").textContent = info.occupied ? "" : "free";
+    const since = info.since ? ` since ${clock(info.since)}` : "";
+    bay.title = `${spot.name}: ${kind}${since}`;
+    bay.setAttribute("aria-label", bay.title);
+    previous[spot.id] = info.occupied;
+  }
+
+  // Change log.
+  const log = $("log");
+  if (state.events.length) {
+    log.innerHTML = state.events.slice(0, 12).map((event) =>
+      `<li><time>${clock(event.time)}</time><span><b>${event.spot}</b> became ${event.occupied ? "occupied" : "free"}</span></li>`
+    ).join("");
+  }
+
+  // Controls.
+  $("pause").textContent = state.paused ? "Resume" : "Pause";
+  $("pause").dataset.paused = state.paused;
+  if (document.activeElement !== $("speed")) $("speed").value = String(state.interval);
+  $("progress").textContent = `Frame ${state.frame_index + 1} of ${state.frame_count.toLocaleString()}. ` +
+    (state.confirm_frames > 1 ? `A spot changes after ${state.confirm_frames} frames in a row agree.` : "");
+}
+
+async function refresh() {
+  try {
+    const state = await (await fetch("/api/state", { cache: "no-store" })).json();
+    failures = 0;
+    $("alert").classList.remove("on");
+    // The frame was taken from a different camera position than the outlines
+    // on screen: fetch the outlines that fit it before drawing anything.
+    if (state.ready && state.position !== shownPosition) await loadSpots(state.position);
+    render(state);
+  } catch (error) {
+    if (++failures >= 3) $("alert").classList.add("on");
+  }
+}
+
+async function control(body) {
+  await fetch("/api/control", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  refresh();
+}
+
+$("pause").addEventListener("click", () => control({ paused: $("pause").dataset.paused !== "true" }));
+$("speed").addEventListener("change", () => control({ interval: Number($("speed").value) }));
+$("show-mismatch").addEventListener("change", refresh);
+
+loadSpots(0).then(() => { refresh(); setInterval(refresh, 800); })
+            .catch(() => $("alert").classList.add("on"));
+</script>
+</body>
+</html>

@@ -1,0 +1,32 @@
+# --- Python ---
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+env/
+.pytest_cache/
+*.egg-info/
+
+# --- Dataset: a 4.6 GB download plus the extracted copy ---
+data/
+*.tar.gz
+*.zip
+# browser downloads that never finished
+*.crdownload
+*.part
+
+# --- Model weights (Ultralytics downloads them again on first use) ---
+*.pt
+*.onnx
+*.engine
+
+# --- Everything the scripts generate (spot maps, detections, reports) ---
+output/
+runs/
+
+# --- Editor / OS ---
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+desktop.ini
